@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedactProof — auditable redaction, scored against planted truth</title>
+<style>
+:root{
+  --paper:#f7f5f0; --surface:#fffdf8; --ink:#16283f; --ink-2:#43536a;
+  --hairline:#d8d2c4; --seal:#0e6b5c; --leak:#b42318; --leak-bg:#fdecea;
+  --over:#b54708; --over-bg:#fdf0e0; --verified:#067647; --verified-bg:#e6f4ec;
+  --token-bg:#e8edf3;
+  --sans:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --r:6px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:16px;line-height:1.5}
+header{display:flex;align-items:baseline;gap:var(--s5);flex-wrap:wrap;
+  padding:var(--s4) var(--s6);border-bottom:2px solid var(--ink);background:var(--surface)}
+.wordmark{font-size:28px;font-weight:750;letter-spacing:-.02em}
+.wordmark .proof{color:var(--seal)}
+.tagline{color:var(--ink-2);font-size:17px}
+.labels{margin-left:auto;display:flex;gap:var(--s2);flex-wrap:wrap}
+.label{font-family:var(--mono);font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+  border:1px solid var(--hairline);border-radius:999px;padding:2px 10px;color:var(--ink-2);
+  background:var(--paper)}
+.label b{color:var(--ink)}
+.verdict{display:flex;align-items:center;gap:var(--s6);flex-wrap:wrap;
+  padding:var(--s3) var(--s6);border-bottom:1px solid var(--hairline)}
+.verdict .big{font-size:38px;white-space:nowrap;font-weight:750;letter-spacing:-.02em;line-height:1.1}
+.verdict .big .zero{color:var(--leak)}
+.verdict .formula{font-family:var(--mono);font-size:14px;white-space:nowrap;color:var(--ink-2)}
+.controls{margin-left:auto;display:flex;gap:var(--s3);align-items:end;flex-wrap:wrap}
+.controls label{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-2);margin-bottom:var(--s1)}
+select,input[type=number]{font:inherit;font-size:16px;padding:8px 10px;min-height:44px;
+  border:1px solid var(--ink-2);border-radius:var(--r);background:var(--surface);color:var(--ink)}
+input[type=number]{width:96px;font-family:var(--mono)}
+button{font:inherit;font-size:16px;font-weight:650;min-height:44px;padding:8px 20px;
+  border-radius:var(--r);cursor:pointer}
+button.primary{background:var(--seal);border:1px solid var(--seal);color:#fff}
+button.primary:hover{background:#0a574a}
+button.secondary{background:transparent;border:1px solid var(--ink-2);color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
+button[disabled]{opacity:.55;cursor:wait}
+main{display:grid;grid-template-columns:minmax(440px,5fr) 7fr;gap:0;align-items:start}
+section{padding:var(--s5) var(--s6)}
+.doc-col{border-right:1px solid var(--hairline)}
+h2{font-size:14px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-2);
+  margin:0 0 var(--s3);font-weight:700}
+.doc{font-family:var(--mono);font-size:16px;line-height:1.65;white-space:pre-wrap;
+  word-break:break-word;background:var(--surface);border:1px solid var(--hairline);
+  border-radius:var(--r);padding:var(--s5)}
+.doc .gt{background:var(--leak-bg);box-shadow:inset 0 -2px 0 var(--leak);border-radius:2px}
+.doc .gt.canary{box-shadow:inset 0 -2px 0 var(--over)}
+.doc .hard{background:var(--verified-bg);border-radius:2px}
+.legend{display:flex;gap:var(--s5);flex-wrap:wrap;margin-top:var(--s3);
+  font-size:15px;color:var(--ink-2)}
+.legend .sw{display:inline-block;width:14px;height:14px;border-radius:3px;
+  vertical-align:-2px;margin-right:6px;border:1px solid var(--hairline)}
+.note{color:var(--ink-2);font-size:15px;margin-top:var(--s4);max-width:62ch}
+.miner{border-top:1px solid var(--hairline);padding:var(--s3) 0}
+.miner:first-of-type{border-top:none;padding-top:0}
+.miner-head{display:flex;align-items:baseline;gap:var(--s4);flex-wrap:wrap}
+.miner-name{font-size:20px;font-weight:720}
+.miner-blurb{color:var(--ink-2);font-size:15px}
+.adv{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--over);border:1px solid var(--over);border-radius:999px;padding:1px 8px}
+.miner-nums{margin-left:auto;display:flex;gap:var(--s5);align-items:baseline;
+  font-variant-numeric:tabular-nums}
+.score{font-size:30px;font-weight:750;letter-spacing:-.02em}
+.score.good{color:var(--verified)} .score.bad{color:var(--leak)}
+.weight-label{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.weight-bar{height:10px;background:var(--token-bg);border-radius:5px;margin:var(--s2) 0;
+  overflow:hidden}
+.weight-fill{height:100%;background:var(--seal);border-radius:5px}
+.weight-fill.zero{background:var(--leak)}
+.breakdown{font-family:var(--mono);font-size:15px;color:var(--ink-2);
+  font-variant-numeric:tabular-nums;display:flex;gap:var(--s5);flex-wrap:wrap}
+.breakdown b{color:var(--ink);font-weight:650}
+.flags{color:var(--leak);font-family:var(--mono);font-size:14px;margin-top:var(--s1)}
+.answer{font-family:var(--mono);font-size:15px;line-height:1.6;white-space:pre-wrap;
+  word-break:break-word;margin-top:var(--s3);max-height:82px;overflow:auto;
+  border-left:3px solid var(--hairline);padding-left:var(--s4)}
+.answer .token{background:var(--token-bg);border-radius:3px;padding:0 3px;font-weight:650}
+.answer .leak{background:var(--leak-bg);color:var(--leak);font-weight:700;border-radius:2px}
+.answer .over{background:var(--over-bg);color:var(--over);border-radius:3px;padding:0 3px;font-weight:650}
+.sim{margin-top:var(--s6);border-top:2px solid var(--ink);padding-top:var(--s4)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th{text-align:left;font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-2);padding:var(--s2) var(--s3) var(--s2) 0;border-bottom:1px solid var(--hairline)}
+td{padding:6px var(--s3) 6px 0;border-bottom:1px solid var(--hairline);
+  font-family:var(--mono)}
+td:first-child{font-family:var(--sans);font-weight:620}
+.error{background:var(--leak-bg);color:var(--leak);border:1px solid var(--leak);
+  border-radius:var(--r);padding:var(--s4);margin:var(--s5) var(--s6);font-weight:620}
+footer{padding:var(--s4) var(--s6);border-top:1px solid var(--hairline);
+  color:var(--ink-2);font-size:15px}
+@media (max-width:980px){.verdict .big{white-space:normal;font-size:30px}.verdict .formula{white-space:normal}main{grid-template-columns:1fr}.doc-col{border-right:none;
+  border-bottom:1px solid var(--hairline)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">Redact<span class="proof">Proof</span></div>
+  <div class="tagline">Auditable redaction, scored against planted truth — not vendor promises.</div>
+  <div class="labels">
+    <span class="label"><b>Synthetic</b> documents</span>
+    <span class="label"><b>Offline</b> validator round</span>
+    <span class="label">Testnet wiring next</span>
+  </div>
+</header>
+
+<div class="verdict" aria-live="polite">
+  <div class="big" id="verdict">Running a round…</div>
+  <div class="formula">score = leak-weighted F1 − 0.55·utility loss − 0.6·format penalty<br>
+  weights ∝ effective score² · per-miner variants · commit–reveal</div>
+  <form class="controls" id="controls">
+    <div><label for="doc-type">Document</label>
+      <select id="doc-type">
+        <option value="hospital_discharge">Hospital discharge</option>
+        <option value="legal_letter">Legal letter</option>
+        <option value="insurance_claim">Insurance claim</option>
+        <option value="foi_email">FOI email</option>
+      </select></div>
+    <div><label for="seed">Round seed</label>
+      <input id="seed" type="number" value="7" min="0" step="1"></div>
+    <button class="primary" id="run" type="submit">Run round</button>
+    <button class="secondary" id="reveal" type="button" aria-pressed="true">Hide planted truth</button>
+  </form>
+</div>
+
+<div id="error" class="error" hidden></div>
+
+<main>
+  <section class="doc-col" aria-labelledby="doc-h">
+    <h2 id="doc-h">Validator document — honest miner's variant</h2>
+    <div class="doc" id="doc">Loading…</div>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--leak-bg)"></span>Planted PII (ground truth)</span>
+      <span><span class="sw" style="background:var(--verified-bg)"></span>Hard negative — must preserve</span>
+    </div>
+    <p class="note">Every miner receives its own variant: same document type, different
+    planted identities and a unique canary. Copying another miner's answer misaligns
+    and leaks. No real personal data is used anywhere.</p>
+
+    <div class="sim">
+      <h2>Adversarial simulator — 20 rounds, seed 7 (labelled synthetic)</h2>
+      <table id="sim-table"><thead><tr>
+        <th>Miner</th><th>Mean score</th><th>Recall</th><th>Utility loss</th><th>Emission weight</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section aria-labelledby="miners-h">
+    <h2 id="miners-h">Miners this round — leak-priced scores and emission weights</h2>
+    <div id="miners">Loading…</div>
+  </section>
+</main>
+
+<footer>RedactProof · Bittensor Global Hackathon, Track 1 (Build a Subnet) ·
+Synthetic documents and labelled simulated adversaries · This page runs the real
+generator, miners and scoring code locally; it is not yet a live testnet subnet.</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let revealed = true, lastRound = null;
+
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+const fmt = (x, d=3) => Number(x).toFixed(d);
+
+function renderDoc(round){
+  const doc = $("doc"); doc.replaceChildren();
+  const {text, ground_truth, hard_negatives} = round.document;
+  if (!revealed){ doc.textContent = text; return; }
+  const marks = [
+    ...ground_truth.map(s => ({...s, cls: "gt" + (s.canary ? " canary" : "")})),
+    ...hard_negatives.map(s => ({...s, cls: "hard"})),
+  ].sort((a,b) => a.start - b.start);
+  let pos = 0;
+  for (const m of marks){
+    if (m.start < pos) continue;
+    doc.append(text.slice(pos, m.start));
+    const span = el("span", m.cls, text.slice(m.start, m.end));
+    span.title = m.label || "hard negative — preserve";
+    doc.append(span); pos = m.end;
+  }
+  doc.append(text.slice(pos));
+}
+
+function renderMiners(round){
+  const wrap = $("miners"); wrap.replaceChildren();
+  for (const m of round.miners){
+    const box = el("article", "miner");
+    const head = el("div", "miner-head");
+    head.append(el("span", "miner-name", m.name));
+    if (m.adversarial) head.append(el("span", "adv", "simulated adversary"));
+    head.append(el("span", "miner-blurb", m.blurb));
+    const nums = el("div", "miner-nums");
+    const score = el("span", "score " + (m.score >= 0.5 ? "good" : "bad"), fmt(m.score, 2));
+    score.title = "Leak-priced score";
+    nums.append(el("span", "weight-label", "score"), score,
+                el("span", "weight-label", "weight " + fmt(m.weight, 3)));
+    head.append(nums); box.append(head);
+
+    const bar = el("div", "weight-bar");
+    const fill = el("div", "weight-fill" + (m.weight < 0.005 ? " zero" : ""));
+    fill.style.width = Math.max(m.weight * 100, m.weight > 0 ? 1.5 : 0) + "%";
+    bar.append(fill); box.append(bar);
+
+    const bd = el("div", "breakdown");
+    for (const [k, v] of [["recall", m.weighted_recall], ["precision", m.char_precision],
+                          ["utility loss", m.utility_loss], ["format penalty", m.format_penalty]]){
+      const item = el("span"); item.append(k + " ", el("b", null, fmt(v)));
+      bd.append(item);
+    }
+    if (m.leaked.length){
+      const item = el("span"); item.append("leaked ", el("b", null, m.leaked.join(", ")));
+      bd.append(item);
+    }
+    box.append(bd);
+    if (m.flags.length) box.append(el("div", "flags", "⚑ " + m.flags.join(" · ")));
+
+    const ans = el("div", "answer");
+    for (const seg of m.segments)
+      ans.append(seg.cls === "text" ? seg.text : el("span", seg.cls, seg.text));
+    box.append(ans);
+    wrap.append(box);
+  }
+  const honest = round.miners.find(m => m.id === "honest-1");
+  const lazyMax = Math.max(...round.miners
+    .filter(m => ["redact-all","redact-nothing","copier"].includes(m.id))
+    .map(m => m.weight));
+  const v = $("verdict"); v.replaceChildren(
+    "Honest miner " + fmt(honest.score, 2) + " · lazy/copy miners ",
+    el("span", "zero", fmt(lazyMax, 3) + " weight"));
+}
+
+async function loadSimulator(){
+  const r = await fetch("/api/simulator?rounds=20&seed=7");
+  if (!r.ok) throw new Error("simulator endpoint " + r.status);
+  const sim = await r.json();
+  const tbody = $("sim-table").querySelector("tbody"); tbody.replaceChildren();
+  for (const row of sim.leaderboard){
+    const tr = el("tr");
+    for (const v of [row.miner, fmt(row.mean_score,4), fmt(row.mean_weighted_recall,4),
+                     fmt(row.mean_utility_loss,4), fmt(row.mean_emission_weight,4)])
+      tr.append(el("td", null, v));
+    tbody.append(tr);
+  }
+}
+
+async function runRound(){
+  const btn = $("run"); btn.disabled = true; btn.textContent = "Running…";
+  $("error").hidden = true;
+  try {
+    const seed = $("seed").value || "7", dt = $("doc-type").value;
+    const r = await fetch(`/api/round?seed=${encodeURIComponent(seed)}&doc_type=${encodeURIComponent(dt)}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || ("round endpoint " + r.status));
+    lastRound = data; renderDoc(data); renderMiners(data);
+  } catch (e) {
+    const box = $("error"); box.hidden = false;
+    box.textContent = "Round failed: " + e.message + " — is ui/server.py running?";
+  } finally { btn.disabled = false; btn.textContent = "Run round"; }
+}
+
+$("controls").addEventListener("submit", e => { e.preventDefault(); runRound(); });
+$("reveal").addEventListener("click", () => {
+  revealed = !revealed;
+  $("reveal").textContent = revealed ? "Hide planted truth" : "Reveal planted truth";
+  $("reveal").setAttribute("aria-pressed", String(revealed));
+  if (lastRound) renderDoc(lastRound);
+});
+runRound(); loadSimulator().catch(e => {
+  const box = $("error"); box.hidden = false; box.textContent = "Simulator failed: " + e.message;
+});
+</script>
+</body>
+</html>
