@@ -7,11 +7,15 @@ makes redaction quality measurable: the validator generates synthetic
 regulated documents with **planted ground truth**, miners compete to redact
 them, and scoring is deterministic and leak-priced.
 
-> Status: offline prototype for the 2026 Bittensor Global Hackathon
-> (Track 1, Build a Subnet). Testnet wiring (miner axons, validator
-> `SetWeights`) is the next wave; scoring/adjudication here is final-form.
+> Status: **live on Bittensor testnet, NetUID 816** (2026 Bittensor
+> Global Hackathon, Track 1). Validator UID 0; miners UID 1 honest
+> regex, UID 2 spaCy NER, UID 3 redact-all (labelled simulated
+> adversary, earns 0). Miner axons are published on chain
+> (`ServeAxon`, tunnel ingress ip:443); the canonical miner endpoints
+> are the https tunnel URLs below. The validator queries miners with
+> hotkey-signed `btauth/1` HTTP, scores planted-truth rounds, and
+> publishes `SetWeights` (commit–reveal enabled on chain).
 > **All documents are synthetic. No real personal data is used anywhere.**
-> Adversarial miners in the simulator are labelled synthetic.
 
 ## Mechanism
 
@@ -101,6 +105,35 @@ PYTHONPATH=src python3 neurons/miner.py --miner-id honest-1 --port 8091
 curl -s localhost:8091/health
 ```
 
+## Live testnet (NetUID 816)
+
+| UID | Miner | Kind | Endpoint (tunnel URL rotates; axon on chain) |
+|---|---|---|---|
+| 0 | validator | planted-truth rounds + `SetWeights` | — |
+| 1 | honest-1 | regex/heuristic | https://03852c3ab167ed.app.lhr.life |
+| 2 | ner-1 | spaCy `en_core_web_sm` + regex | https://d2a9b5f1adc5c5.app.lhr.life |
+| 3 | redact-all | simulated adversary (labelled) | https://ebca207dc333c8.app.lhr.life |
+
+Miner hotkeys: UID1 `5CMSFrvzDBn7vVquPB3ZfPkc2C1qvbAssmPbS7hzHdzRunG3`,
+UID2 `5CrRaYFvGWqRgYhtb8UHJTVA6EpXFqcXXmWbxYh9q2fe3L6a`,
+UID3 `5CJ77dxhBtCC9Ln9VjWqrPUc5zAMTqwBTv64AQLw8tLKhYr1`;
+validator `5HGihwDCSDWrAa7dUiyCwGNwtPYoPmvM3DuGvc7LTnVQqMW7`.
+Axons read from the metagraph are the tunnel ingress `ip:443`
+(SNI/Host routing to the URL above — the URL is canonical).
+`GET /health` is public; `POST /redact` requires a `btauth/1`
+hotkey-signed request from a trusted validator hotkey.
+
+Join as a miner (testnet): register a hotkey on NetUID 816, run
+`neurons/miner.py --kind honest|ner --hotkey-ss58 <your hotkey>
+--require-auth --trusted-sender <validator hotkey>` behind a public
+https endpoint, publish it with `ServeAxon`, and beat the free
+keyword-only baseline — emissions pay only above it, redact-all /
+redact-nothing / copiers earn ~0.
+
+Run the live validator: `neurons/validator.py --config config.json
+--loop-seconds 1500` (config schema in `live_validator.py`; wallet
+material stays outside the repo).
+
 Tests (mechanism proof: honest ≫ adversaries):
 
 ```bash
@@ -115,8 +148,10 @@ python3 -m venv .venv && .venv/bin/pip install pytest
 | `src/redactproof/generator.py` | Synthetic documents, planted truth, canaries, per-miner variants |
 | `src/redactproof/scoring.py` | Leak-priced scoring, copy/canary/Sybil adjudication, weights |
 | `src/redactproof/miners.py` | Reference honest miner (regex/heuristic) + labelled adversaries |
+| `src/redactproof/ner_miner.py` | Optional stronger miner: baseline + generic case-reference patterns + spaCy `en_core_web_sm` PERSON (MIT, ~13 MB wheel), graceful fallback |
 | `src/redactproof/protocol.py` | JSON wire format, commit–reveal hashing |
 | `src/redactproof/validator.py` | Validator round loop (offline) |
+| `src/redactproof/live_validator.py` | Live NetUID 816 validator: metagraph, signed miner queries, `SetWeights` |
 | `src/redactproof/miner_server.py` | Miner HTTP service (stdlib) |
 | `src/redactproof/simulator.py` | Adversarial round simulator CLI |
 | `neurons/` | Separate-process entrypoints for miner / validator |
@@ -142,10 +177,22 @@ python3 -m venv .venv && .venv/bin/pip install pytest
   card but was not evaluated (multi-GB download; TAB was the cleaner
   held-out test).
 - The reference miner is a heuristic baseline, not a state-of-the-art NER
-  model — deliberately, so better miners can out-earn it. Presidio is not
-  bundled because presidio-analyzer pulls spaCy plus a language-model
-  download, breaking zero-dependency offline operation; it is the obvious
-  optional baseline comparison for a future wave.
+  model — deliberately, so better miners can out-earn it. A second,
+  optional honest miner (`ner_miner.py`, spaCy `en_core_web_sm` PERSON
+  entities + generic case-reference patterns such as `40593/04` +
+  name propagation; MIT model, 12.8 MB wheel, CPU-only, graceful
+  fallback to the baseline) measures what a small open model buys:
+  generator **0.983** (baseline 0.987), hand-written **0.954**
+  (baseline 0.958), TAB DIRECT+QUASI **0.310** (baseline 0.095), TAB
+  DIRECT-only **0.168** (baseline 0.054; weighted recall 0.977,
+  PERSON coverage 71/74, CODE coverage 53/56). It redacts PERSON
+  entities only — organisations, places and event dates are utility
+  text in the buyer task, so they survive, which caps the TAB
+  DIRECT+QUASI number by design. Latency ~25 ms/doc on generator
+  documents (~117 ms median on 4.5k-char TAB judgments) vs ~1.4 ms
+  for the regex baseline. Presidio is still not bundled: it would add
+  a heavier dependency for recognisers the regex baseline already
+  covers.
 - Commit–reveal timing is not yet network-enforced (see Mechanism §2);
   copy resistance today is variants + fuzzy adjudication.
 - Sybil resistance here is output-fingerprint dilution, not identity

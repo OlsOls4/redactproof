@@ -23,6 +23,7 @@ import json
 from collections import Counter, defaultdict
 
 from redactproof.miners import HonestMiner, KeywordOnlyMiner
+from redactproof.ner_miner import NerMiner, ner_available
 from redactproof.scoring import score_response
 from redactproof.types import DocumentTask, Span
 
@@ -68,7 +69,12 @@ def main() -> None:
                     help="ground truth = DIRECT identifiers only")
     args = ap.parse_args()
     tasks = tab_tasks(args.path, args.docs, args.direct_only)
-    for name, miner in (("honest", HonestMiner()), ("keyword-only", KeywordOnlyMiner())):
+    miners = [("honest", HonestMiner()), ("keyword-only", KeywordOnlyMiner())]
+    if ner_available():
+        miners.append(("ner", NerMiner()))
+    else:
+        print("ner miner: spaCy model unavailable, skipped (fallback = honest + code patterns)")
+    for name, miner in miners:
         scores, recalls = [], []
         covered: Counter = Counter()
         total: Counter = Counter()
@@ -77,7 +83,7 @@ def main() -> None:
             bd = score_response(task, resp)
             scores.append(bd.score)
             recalls.append(bd.weighted_recall)
-            if name == "honest":
+            if name in ("honest", "ner"):
                 for gt in task.ground_truth:
                     total[gt.label] += 1
                     cov = sum(max(0, min(gt.end, s.end) - max(gt.start, s.start))
@@ -89,7 +95,7 @@ def main() -> None:
               f"mean score {sum(scores)/len(scores):.4f}, "
               f"mean weighted recall {sum(recalls)/len(recalls):.4f}, "
               f"min score {min(scores):.4f}")
-        if name == "honest":
+        if name in ("honest", "ner"):
             for label in sorted(total):
                 print(f"  {label:<18} covered {covered[label]}/{total[label]} "
                       f"({covered[label]/total[label]:.1%})")

@@ -12,6 +12,11 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest"]
+# Optional stronger miner (src/redactproof/ner_miner.py). The spaCy
+# language model en_core_web_sm (MIT, ~13 MB wheel) is not on PyPI;
+# install it from the explosion/spacy-models GitHub release wheel
+# (see ner_miner.py docstring). Core stays zero-dependency without it.
+ner = ["spacy>=3.8,<3.9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
