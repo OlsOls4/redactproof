@@ -242,3 +242,37 @@ def jittered_copied_response(source: MinerResponse, miner_id: str,
         for s in source.spans)
     return MinerResponse(miner_id, task.task_id,
                          apply_redactions(task.text, spans), spans)
+
+
+# Functional/public-service mailboxes are utility text, not personal
+# PII: "housing@<town>.example.gov.uk", "appointments@...", "info@...".
+# A generalist that redacts them destroys utility on terse public-sector
+# documents; an assured-tier specialist tuned for that league preserves
+# them while still redacting personal mailboxes. Generic local-part
+# shapes only — no generator vocabulary.
+_FUNCTIONAL_LOCAL = {
+    "housing", "appointments", "info", "contact", "admin", "enquiries",
+    "inquiries", "noreply", "no-reply", "support", "helpdesk", "reception",
+    "disclosures", "foi", "records", "billing", "referrals",
+}
+
+
+class AssuredSpecialistMiner:
+    """Reference assured-tier specialist: honest miner + functional-
+    mailbox preservation, the utility leak that costs generalists most
+    on terse public-sector notes (measured in the league simulator)."""
+
+    def __init__(self, miner_id: str = "assured-specialist") -> None:
+        self.miner_id = miner_id
+
+    def __call__(self, task: TaskView) -> MinerResponse:
+        spans = []
+        for s in honest_spans(task.text):
+            if s.label == "EMAIL":
+                local = task.text[s.start:s.end].split("@", 1)[0].lower()
+                if local in _FUNCTIONAL_LOCAL:
+                    continue
+            spans.append(s)
+        spans_t = tuple(spans)
+        return MinerResponse(self.miner_id, task.task_id,
+                             apply_redactions(task.text, spans_t), spans_t)

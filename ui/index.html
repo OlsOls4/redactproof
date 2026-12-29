@@ -99,6 +99,61 @@ td:first-child{font-family:var(--sans);font-weight:620}
   border-radius:var(--r);padding:var(--s4);margin:var(--s5) var(--s6);font-weight:620}
 footer{padding:var(--s4) var(--s6);border-top:1px solid var(--hairline);
   color:var(--ink-2);font-size:15px}
+.viewnav{display:flex;gap:0;padding:0 var(--s6);background:var(--surface);
+  border-bottom:1px solid var(--hairline)}
+.viewnav button{border:none;background:transparent;border-radius:0;
+  padding:10px 20px;color:var(--ink-2);border-bottom:3px solid transparent}
+.viewnav button[aria-selected="true"]{color:var(--ink);
+  border-bottom-color:var(--seal)}
+.buyer-main{display:grid;grid-template-columns:minmax(400px,5fr) 7fr;
+  align-items:start}
+.buyer-main[hidden]{display:none}
+.buyer-main section{padding-top:var(--s4);padding-bottom:var(--s4);min-width:0}
+textarea{width:100%;min-height:176px;font-family:var(--mono);font-size:15px;
+  line-height:1.6;padding:var(--s4);border:1px solid var(--ink-2);
+  border-radius:var(--r);background:var(--surface);color:var(--ink);
+  resize:vertical}
+textarea:focus-visible{outline:3px solid var(--seal);outline-offset:2px}
+.warn{border-left:3px solid var(--over);background:var(--over-bg);
+  padding:var(--s3) var(--s4);margin:var(--s3) 0;font-size:15px}
+.tiers{border:1px solid var(--hairline);border-radius:var(--r);
+  background:var(--surface);margin:var(--s4) 0}
+.tier{display:flex;gap:var(--s3);align-items:baseline;width:100%;
+  text-align:left;background:transparent;border:none;border-radius:0;
+  border-bottom:1px solid var(--hairline);padding:10px 16px;font-weight:400}
+.tier:last-child{border-bottom:none}
+.tier[aria-checked="true"]{box-shadow:inset 3px 0 0 var(--seal);
+  background:var(--verified-bg)}
+.tier .tname{font-weight:720;font-size:17px;min-width:104px}
+.tier .tblurb{color:var(--ink-2);font-size:15px;flex:1}
+.tier .tprice{font-family:var(--mono);font-weight:700;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.buyer-actions{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:center}
+.meter{font-family:var(--mono);font-size:15px;color:var(--ink-2);
+  font-variant-numeric:tabular-nums}
+.meter b{color:var(--ink)}
+.consensus{font-family:var(--mono);font-size:16px;line-height:1.65;
+  white-space:pre-wrap;word-break:break-word;background:var(--surface);
+  border:1px solid var(--hairline);border-radius:var(--r);padding:var(--s4)}
+.consensus .token{background:var(--token-bg);border-radius:3px;
+  padding:0 3px;font-weight:650}
+.consensus .disputed{background:var(--over-bg);color:var(--over);
+  border:1px solid var(--over);border-radius:3px;padding:0 3px;
+  font-weight:700}
+.receipt{margin-top:var(--s4);border-top:2px solid var(--ink);
+  padding-top:var(--s4)}
+.receipt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s4);
+  margin:var(--s3) 0}
+.receipt-grid .num{font-size:30px;font-weight:750;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;line-height:1.15}
+.receipt-grid .cap{font-size:13px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink-2)}
+.hotkey{font-family:var(--mono);font-size:13px;word-break:break-all}
+@media (max-width:980px){.buyer-main{grid-template-columns:1fr}
+  .receipt-grid{grid-template-columns:repeat(2,1fr)}
+  .tier{flex-wrap:wrap}.tier .tname{min-width:0}
+  section{padding:var(--s5) var(--s4)}
+  .receipt{overflow-x:auto;max-width:100%}.receipt table{min-width:540px}}
 @media (max-width:980px){.verdict .big{white-space:normal;font-size:30px}.verdict .formula{white-space:normal}main{grid-template-columns:1fr}.doc-col{border-right:none;
   border-bottom:1px solid var(--hairline)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -110,11 +165,17 @@ footer{padding:var(--s4) var(--s6);border-top:1px solid var(--hairline);
   <div class="tagline">Auditable redaction, scored against planted truth — not vendor promises.</div>
   <div class="labels">
     <span class="label"><b>Synthetic</b> documents</span>
-    <span class="label"><b>Offline</b> validator round</span>
-    <span class="label">Testnet wiring next</span>
+    <span class="label">Testnet <b>NetUID 816</b> live</span>
+    <span class="label"><b>Mock</b> metering</span>
   </div>
 </header>
 
+<nav class="viewnav" aria-label="Views">
+  <button id="tab-validator" aria-selected="true">Validator round</button>
+  <button id="tab-buyer" aria-selected="false">Buyer artefact</button>
+</nav>
+
+<div id="validator-view">
 <div class="verdict" aria-live="polite">
   <div class="big" id="verdict">Running a round…</div>
   <div class="formula">score = leak-weighted F1 − 0.55·utility loss − 0.6·format penalty<br>
@@ -161,10 +222,80 @@ footer{padding:var(--s4) var(--s6);border-top:1px solid var(--hairline);
     <div id="miners">Loading…</div>
   </section>
 </main>
+</div>
+
+<div id="buyer-view" hidden>
+  <div class="verdict" aria-live="polite">
+    <div class="big" id="buyer-verdict">Buyer artefact: proof, not promises.</div>
+    <div class="formula">dual-miner consensus · disagreements flagged, never dropped<br>
+    canary audit receipt · NetUID 816 · mock metering, no charge</div>
+  </div>
+  <div class="buyer-main">
+    <section aria-labelledby="buyer-in-h">
+      <h2 id="buyer-in-h">1 · Document (synthetic sample or paste)</h2>
+      <div class="buyer-actions" style="margin-bottom:12px">
+        <div><label for="buyer-doc-type" style="display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)">Sample type</label>
+          <select id="buyer-doc-type">
+            <option value="hospital_discharge">Hospital discharge</option>
+            <option value="legal_letter">Legal letter</option>
+            <option value="insurance_claim">Insurance claim</option>
+            <option value="foi_email">FOI email</option>
+          </select></div>
+        <button class="secondary" id="buyer-sample" type="button">Load synthetic sample</button>
+      </div>
+      <label for="buyer-text" style="display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin-bottom:4px">Document text</label>
+      <textarea id="buyer-text" spellcheck="false"></textarea>
+      <div class="warn"><b>Synthetic demo — do not paste real PII.</b>
+        Pasted text is processed by the local demo process only and is not stored.</div>
+      <h2 style="margin-top:24px">2 · Tier (mock metering)</h2>
+      <div class="tiers" role="radiogroup" aria-label="Pricing tier" id="tiers">
+        <button class="tier" role="radio" aria-checked="false" data-tier="structured">
+          <span class="tname">Structured</span>
+          <span class="tblurb">Forms, IDs, tabular records</span>
+          <span class="tprice">$0.05 / page</span></button>
+        <button class="tier" role="radio" aria-checked="false" data-tier="narrative">
+          <span class="tname">Narrative</span>
+          <span class="tblurb">Letters, discharge notes, claims</span>
+          <span class="tprice">$0.10 / page</span></button>
+        <button class="tier" role="radio" aria-checked="true" data-tier="assured">
+          <span class="tname">Assured</span>
+          <span class="tblurb">Dual-miner consensus + audit receipt</span>
+          <span class="tprice">$0.25 / page</span></button>
+      </div>
+      <div class="buyer-actions">
+        <button class="primary" id="buyer-run" type="button">Run dual-miner consensus</button>
+        <span class="meter" id="buyer-meter">Mock metering — no charge.</span>
+      </div>
+    </section>
+    <section aria-labelledby="buyer-out-h" style="border-left:1px solid var(--hairline)">
+      <h2 id="buyer-out-h">3 · Consensus redaction — disagreements in amber</h2>
+      <div class="consensus" id="buyer-consensus">Load a synthetic sample, then run consensus.</div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--token-bg)"></span>Both miners agree</span>
+        <span><span class="sw" style="background:var(--over-bg)"></span>Disagreement — flagged for review</span>
+      </div>
+      <div id="buyer-disagreements"></div>
+      <div class="receipt" id="buyer-receipt" hidden>
+        <h2>Audit receipt — measured on planted canaries</h2>
+        <div class="receipt-grid" id="receipt-grid"></div>
+        <table id="receipt-table"><thead><tr>
+          <th>Miner (NetUID 816)</th><th>Audit score</th><th>Leak rate</th>
+          <th>Utility kept</th><th>Weight</th>
+        </tr></thead><tbody></tbody></table>
+        <p class="note" id="receipt-note"></p>
+        <div class="buyer-actions">
+          <button class="secondary" id="dl-html" type="button">Download receipt (HTML)</button>
+          <button class="secondary" id="dl-json" type="button">Download receipt (JSON)</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
 
 <footer>RedactProof · Bittensor Global Hackathon, Track 1 (Build a Subnet) ·
 Synthetic documents and labelled simulated adversaries · This page runs the real
-generator, miners and scoring code locally; it is not yet a live testnet subnet.</footer>
+generator, miners and scoring code in a local demo process; miner identities are
+the live testnet NetUID 816 UIDs/hotkeys. Metering is mock — no charge.</footer>
 
 <script>
 "use strict";
@@ -282,9 +413,177 @@ $("reveal").addEventListener("click", () => {
   $("reveal").setAttribute("aria-pressed", String(revealed));
   if (lastRound) renderDoc(lastRound);
 });
+// --- Buyer artefact -----------------------------------------------------
+let buyerTier = "assured", buyerSource = "synthetic-sample",
+    lastBuyer = null, buyerLoaded = false;
+const TIER_PRICE = {structured: 0.05, narrative: 0.10, assured: 0.25};
+
+function showView(name){
+  const buyer = name === "buyer";
+  $("validator-view").hidden = buyer;
+  $("buyer-view").hidden = !buyer;
+  $("tab-validator").setAttribute("aria-selected", String(!buyer));
+  $("tab-buyer").setAttribute("aria-selected", String(buyer));
+  if (buyer && !buyerLoaded){ buyerLoaded = true; loadSample(true); }
+}
+$("tab-validator").addEventListener("click", () => showView("validator"));
+$("tab-buyer").addEventListener("click", () => showView("buyer"));
+
+function updateMeter(){
+  const chars = $("buyer-text").value.length;
+  const pages = Math.max(1, Math.ceil(chars / 3000));
+  const amt = (pages * TIER_PRICE[buyerTier]).toFixed(2);
+  $("buyer-meter").replaceChildren(
+    "Mock metering: ", el("b", null, pages + (pages === 1 ? " page" : " pages")),
+    " × $" + TIER_PRICE[buyerTier].toFixed(2) + " = ",
+    el("b", null, "$" + amt), " — no charge.");
+}
+$("tiers").addEventListener("click", e => {
+  const btn = e.target.closest(".tier"); if (!btn) return;
+  buyerTier = btn.dataset.tier;
+  for (const t of document.querySelectorAll(".tier"))
+    t.setAttribute("aria-checked", String(t === btn));
+  updateMeter();
+});
+$("buyer-text").addEventListener("input", () => {
+  buyerSource = "pasted"; updateMeter();
+});
+
+async function loadSample(runAfter){
+  $("error").hidden = true;
+  try {
+    const dt = $("buyer-doc-type").value;
+    const r = await fetch(`/api/buyer/sample?seed=15&doc_type=${encodeURIComponent(dt)}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || ("sample endpoint " + r.status));
+    $("buyer-text").value = data.text;
+    buyerSource = "synthetic-sample"; updateMeter();
+    if (runAfter) await runBuyer();
+  } catch (e) {
+    const box = $("error"); box.hidden = false;
+    box.textContent = "Sample failed: " + e.message;
+  }
+}
+$("buyer-sample").addEventListener("click", () => loadSample(false));
+
+function receiptHtml(receipt){
+  const esc = s => String(s).replace(/[&<>"]/g,
+    c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const rows = receipt.canary_audit.miners.map(m =>
+    `<tr><td>${esc(m.name)} · UID ${m.uid}<br><small>${esc(m.hotkey)}</small></td>` +
+    `<td>${m.audit_score.toFixed(4)}</td><td>${(m.audit_leak_rate*100).toFixed(2)}%</td>` +
+    `<td>${(m.audit_utility_preserved*100).toFixed(1)}%</td><td>${m.weight.toFixed(4)}</td></tr>`).join("");
+  const dis = receipt.consensus.disagreements.length
+    ? receipt.consensus.disagreements.map(d =>
+        `<li>${esc(d.miner)} flagged “${esc(d.text)}” as ${esc(d.label)} — ${esc(d.reason)}</li>`).join("")
+    : "<li>None — miners agreed on every span.</li>";
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8">
+<title>RedactProof audit receipt</title><style>
+body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#16283f;
+background:#f7f5f0;margin:40px;line-height:1.55}h1{font-size:30px}
+table{border-collapse:collapse;background:#fffdf8}th,td{border:1px solid #d8d2c4;
+padding:8px 12px;text-align:left}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+</style></head><body><h1>RedactProof audit receipt</h1>
+<p>Issued ${esc(receipt.issued_at_utc)} · Bittensor testnet NetUID ${receipt.netuid} ·
+Tier ${esc(receipt.tier.label)} ($${receipt.tier.price_per_page_usd.toFixed(2)}/page, mock metering) ·
+${receipt.metering.pages} page(s), $${receipt.metering.amount_usd.toFixed(2)} mock — no charge.</p>
+<p>Document: ${esc(receipt.document.source)}, ${receipt.document.chars} chars,
+SHA-256 <span class="mono">${esc(receipt.document.sha256)}</span>, not stored.
+Consensus redacted ${receipt.consensus.spans_redacted} spans
+(${receipt.consensus.agreed_spans} agreed); utility preserved on buyer document
+${(receipt.consensus.utility_preserved_buyer_doc*100).toFixed(1)}%.</p>
+<h2>Disagreements</h2><ul>${dis}</ul>
+<h2>Planted-canary audit (synthetic, known ground truth)</h2>
+<table><tr><th>Miner</th><th>Audit score</th><th>Leak rate</th><th>Utility kept</th><th>Weight</th></tr>${rows}</table>
+<p>${esc(receipt.canary_audit.note)} Execution: ${esc(receipt.execution)}.
+Labels: ${receipt.labels.map(esc).join(" · ")}.</p></body></html>`;
+}
+
+function download(name, content, type){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], {type}));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+$("dl-json").addEventListener("click", () => {
+  if (lastBuyer) download("redactproof-receipt.json",
+    JSON.stringify(lastBuyer.receipt, null, 2), "application/json");
+});
+$("dl-html").addEventListener("click", () => {
+  if (lastBuyer) download("redactproof-receipt.html",
+    receiptHtml(lastBuyer.receipt), "text/html");
+});
+
+async function runBuyer(){
+  const btn = $("buyer-run"); btn.disabled = true; btn.textContent = "Running…";
+  $("error").hidden = true;
+  try {
+    const r = await fetch("/api/buyer", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: $("buyer-text").value, tier: buyerTier,
+        doc_type: $("buyer-doc-type").value, seed: 15, source: buyerSource})});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || ("buyer endpoint " + r.status));
+    lastBuyer = data;
+    const cons = $("buyer-consensus"); cons.replaceChildren();
+    for (const seg of data.segments)
+      cons.append(seg.cls === "text" ? seg.text : el("span", seg.cls, seg.text));
+    const dis = $("buyer-disagreements"); dis.replaceChildren();
+    if (data.disagreements.length){
+      const p = el("p", "note");
+      p.append(el("b", null, data.disagreements.length +
+        (data.disagreements.length === 1 ? " disagreement" : " disagreements") +
+        " flagged: "));
+      p.append(data.disagreements.map(d =>
+        `${d.miner} flagged “${d.text}” as ${d.label} (${d.reason})`).join("; ") + ".");
+      dis.append(p);
+    } else {
+      dis.append(el("p", "note", "No disagreements — both miners flagged the same spans."));
+    }
+    const worstLeak = Math.max(...data.miners.map(m => m.audit_leak_rate));
+    $("buyer-verdict").textContent =
+      `${data.spans_redacted} spans redacted · ${data.agreed_spans} agreed · ` +
+      `canary leak ≤ ${(worstLeak * 100).toFixed(1)}%`;
+    const grid = $("receipt-grid"); grid.replaceChildren();
+    for (const [num, cap] of [
+        [(worstLeak * 100).toFixed(1) + "%", "worst canary leak rate"],
+        [(data.utility_preserved * 100).toFixed(0) + "%", "buyer doc chars preserved"],
+        [String(data.disagreements.length), "disagreements flagged"],
+        ["$" + data.receipt.metering.amount_usd.toFixed(2), "mock metering · no charge"]]){
+      const cell = el("div"); cell.append(el("div", "num", num), el("div", "cap", cap));
+      grid.append(cell);
+    }
+    const tbody = $("receipt-table").querySelector("tbody"); tbody.replaceChildren();
+    for (const m of data.miners){
+      const tr = el("tr");
+      const who = el("td"); who.append(`${m.name} · UID ${m.uid}`,
+        el("div", "hotkey", m.hotkey));
+      tr.append(who, el("td", null, fmt(m.audit_score, 4)),
+        el("td", null, (m.audit_leak_rate * 100).toFixed(2) + "%"),
+        el("td", null, (m.audit_utility_preserved * 100).toFixed(1) + "%"),
+        el("td", null, fmt(m.weight, 4)));
+      tbody.append(tr);
+    }
+    $("receipt-note").textContent =
+      `Issued ${data.receipt.issued_at_utc} · NetUID 816 · ` +
+      `${data.receipt.document.synthetic_sample ? "synthetic sample" : "pasted text"}, ` +
+      `SHA-256 ${data.receipt.document.sha256.slice(0, 16)}…, not stored. ` +
+      `Leak rate measured on planted-canary synthetic variants (known ground truth); ` +
+      `miner code ran in this local demo process — identities are the live testnet ` +
+      `UIDs/hotkeys, no chain query or payment.`;
+    $("buyer-receipt").hidden = false;
+    updateMeter();
+  } catch (e) {
+    const box = $("error"); box.hidden = false;
+    box.textContent = "Buyer run failed: " + e.message;
+  } finally { btn.disabled = false; btn.textContent = "Run dual-miner consensus"; }
+}
+$("buyer-run").addEventListener("click", runBuyer);
+
 runRound(); loadSimulator().catch(e => {
   const box = $("error"); box.hidden = false; box.textContent = "Simulator failed: " + e.message;
 });
+if (new URLSearchParams(location.search).get("view") === "buyer")
+  showView("buyer");
 </script>
 </body>
 </html>

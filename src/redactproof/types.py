@@ -61,10 +61,11 @@ class DocumentTask:
     ground_truth: tuple[Span, ...]
     hard_negatives: tuple[Span, ...] = ()
     variant_id: str = ""
+    tier: str = ""  # difficulty league: structured|narrative|assured
     synthetic: bool = True
 
     def miner_view(self) -> "TaskView":
-        return TaskView(task_id=self.task_id, doc_type=self.doc_type, text=self.text)
+        return TaskView(task_id=self.task_id, doc_type=self.doc_type, text=self.text, tier=self.tier)
 
     def canary_strings(self) -> tuple[str, ...]:
         return tuple(s.text_in(self.text) for s in self.ground_truth if s.canary)
@@ -77,13 +78,14 @@ class TaskView:
     task_id: str
     doc_type: str
     text: str
+    tier: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, d: dict) -> "TaskView":
-        return cls(task_id=d["task_id"], doc_type=d["doc_type"], text=d["text"])
+        return cls(task_id=d["task_id"], doc_type=d["doc_type"], text=d["text"], tier=d.get("tier", ""))
 
 
 @dataclass(frozen=True)

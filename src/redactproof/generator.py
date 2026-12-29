@@ -414,9 +414,12 @@ _BUILDERS = {
 
 
 def generate_task(round_seed: int, variant_id: str = "miner-0",
-                  doc_type: str | None = None) -> DocumentTask:
+                  doc_type: str | None = None,
+                  tier: str | None = None) -> DocumentTask:
     """Deterministic per (round_seed, variant_id). Same round, different
-    variant => same doc_type, different identities/layout/details/offsets."""
+    variant => same doc_type, different identities/layout/details/offsets.
+    ``tier`` (difficulty league, see leagues.py) pins the layout family:
+    structured=tabular, narrative=letter, assured=terse/OCR-ish."""
     doc_rng = random.Random(_seed_int("doctype", round_seed))
     chosen = doc_type or doc_rng.choice(DOC_TYPES)
     rng = random.Random(_seed_int("variant", round_seed, variant_id, chosen))
@@ -425,6 +428,9 @@ def generate_task(round_seed: int, variant_id: str = "miner-0",
     # Layout is per-round (same for every miner variant) so variants are
     # comparable difficulty; identities/details/offsets differ per variant.
     layout = random.Random(_seed_int("layout", round_seed, chosen)).randrange(3)
+    if tier is not None:
+        from .leagues import tier_layout
+        layout = tier_layout(tier)
     _BUILDERS[chosen](rng, b, person, layout)
     text, gt, hard = b.build()
     return DocumentTask(
@@ -434,4 +440,5 @@ def generate_task(round_seed: int, variant_id: str = "miner-0",
         ground_truth=gt,
         hard_negatives=hard,
         variant_id=variant_id,
+        tier=tier or "",
     )

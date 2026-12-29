@@ -8,18 +8,27 @@ generator / miners / scoring code — no precomputed numbers.
     open http://127.0.0.1:8095
 
 Endpoints:
-    GET /                      the demo page
-    GET /api/round?seed=7&doc_type=hospital_discharge
-    GET /api/simulator?rounds=20&seed=7
+    GET  /                      the demo page
+    GET  /api/round?seed=7&doc_type=hospital_discharge
+    GET  /api/simulator?rounds=20&seed=7
+    GET  /api/buyer/sample?seed=11&doc_type=hospital_discharge
+    POST /api/buyer             {text, tier, doc_type, seed, source}
 
-All documents are synthetic; adversarial miners are labelled synthetic.
-This is the offline validator round, not a live testnet subnet.
+All sample documents are synthetic; adversarial miners are labelled
+synthetic. The validator round and buyer consensus run the real miner /
+scoring code in this local process. Miner UIDs/hotkeys are the live
+testnet NetUID 816 identities, shown for the audit receipt; this page
+does not query the chain or take payment (metering is mock, labelled).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import sys
+import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -30,9 +39,10 @@ from redactproof.generator import DOC_TYPES, generate_task  # noqa: E402
 from redactproof.miners import (HonestMiner, KeywordOnlyMiner,  # noqa: E402
                                 RedactAllMiner, RedactNothingMiner,
                                 copied_response)
+from redactproof.ner_miner import NerMiner, ner_available  # noqa: E402
 from redactproof.scoring import adjudicate_round  # noqa: E402
 from redactproof.simulator import run_simulation  # noqa: E402
-from redactproof.types import REPLACEMENT  # noqa: E402
+from redactproof.types import REPLACEMENT, Span, TaskView, apply_redactions  # noqa: E402
 
 UI_DIR = Path(__file__).resolve().parent
 
@@ -126,6 +136,185 @@ def run_demo_round(seed: int, doc_type: str) -> dict:
     }
 
 
+# --- Buyer artefact -----------------------------------------------------
+# Live testnet identities (NetUID 816). Public hotkeys only; the buyer
+# demo executes the same miner code locally and says so on the receipt.
+NETUID = 816
+BUYER_MINERS = [
+    {"id": "honest-1", "name": "Honest miner", "kind": "heuristic",
+     "uid": 1, "hotkey": "5CMSFrvzDBn7vVquPB3ZfPkc2C1qvbAssmPbS7hzHdzRunG3"},
+    {"id": "ner-1", "name": "NER miner", "kind": "spaCy NER + patterns",
+     "uid": 2, "hotkey": "5CrRaYFvGWqRgYhtb8UHJTVA6EpXFqcXXmWbxYh9q2fe3L6a"},
+]
+TIERS = {
+    "structured": {"label": "Structured", "price_per_page_usd": 0.05,
+                   "blurb": "Forms, IDs, tabular records"},
+    "narrative": {"label": "Narrative", "price_per_page_usd": 0.10,
+                  "blurb": "Letters, discharge notes, claims"},
+    "assured": {"label": "Assured", "price_per_page_usd": 0.25,
+                "blurb": "Dual-miner consensus + audit receipt"},
+}
+MAX_BUYER_CHARS = 20000
+CHARS_PER_PAGE = 3000
+
+
+def buyer_sample(seed: int, doc_type: str) -> dict:
+    task = generate_task(seed, variant_id="buyer-sample", doc_type=doc_type)
+    return {"synthetic": True, "seed": seed, "doc_type": doc_type,
+            "text": task.text,
+            "warning": "Synthetic sample document. Do not paste real PII "
+                       "into this demo."}
+
+
+def _span_dict(text, span, agreed):
+    return {"start": span.start, "end": span.end, "label": span.label,
+            "text": text[span.start:span.end], "agreed": agreed}
+
+
+def _consensus(text, span_sets):
+    """Union of both miners' spans; a span is a disagreement when only
+    one miner proposed anything overlapping it (or labels differ)."""
+    flat = [(mi, s) for mi, spans in enumerate(span_sets) for s in spans
+            if 0 <= s.start < s.end <= len(text)]
+    disagreements = []
+    for mi, s in flat:
+        others = [o for mj, o in flat if mj != mi and s.overlaps(o)]
+        if not others:
+            disagreements.append({**_span_dict(text, s, False),
+                                  "miner": BUYER_MINERS[mi]["id"],
+                                  "reason": "only this miner flagged it"})
+        elif all(o.label != s.label for o in others):
+            disagreements.append({**_span_dict(text, s, False),
+                                  "miner": BUYER_MINERS[mi]["id"],
+                                  "reason": "miners disagree on label"})
+    # Merge overlapping union spans (keep the more severe/first label).
+    merged: list[Span] = []
+    for _, s in sorted(flat, key=lambda x: (x[1].start, -(x[1].end))):
+        if merged and s.start < merged[-1].end:
+            prev = merged[-1]
+            if s.end > prev.end:
+                merged[-1] = Span(prev.start, s.end, prev.label)
+        else:
+            merged.append(s)
+    disagree_ranges = [(d["start"], d["end"]) for d in disagreements]
+    segments, pos = [], 0
+    for s in merged:
+        if s.start > pos:
+            segments.append({"cls": "text", "text": text[pos:s.start]})
+        disputed = any(s.start < e and st < s.end
+                       for st, e in disagree_ranges)
+        segments.append({"cls": "disputed" if disputed else "token",
+                         "text": REPLACEMENT.get(s.label, "[REDACTED]"),
+                         "label": s.label})
+        pos = s.end
+    if pos < len(text):
+        segments.append({"cls": "text", "text": text[pos:]})
+    agreed = len(merged) - sum(
+        1 for s in merged
+        if any(s.start < e and st < s.end for st, e in disagree_ranges))
+    return merged, disagreements, segments, agreed
+
+
+def run_buyer(text: str, tier: str = "assured",
+              doc_type: str = "hospital_discharge", seed: int = 11,
+              source: str = "synthetic-sample") -> dict:
+    text = (text or "").strip("\n")
+    if not text.strip():
+        raise ValueError("document text is empty")
+    if len(text) > MAX_BUYER_CHARS:
+        raise ValueError(f"document too long for demo (max {MAX_BUYER_CHARS} chars)")
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {sorted(TIERS)}")
+    if doc_type not in DOC_TYPES:
+        raise ValueError(f"doc_type must be one of {DOC_TYPES}")
+    started = time.perf_counter()
+    view = TaskView(task_id="buyer-doc", doc_type=doc_type, text=text)
+    miners = [HonestMiner("honest-1"), NerMiner("ner-1")]
+    responses = [m(view) for m in miners]
+    merged, disagreements, segments, agreed = _consensus(
+        text, [r.spans for r in responses])
+    redacted = apply_redactions(text, merged)
+    preserved = 1.0 - (sum(s.end - s.start for s in merged) / len(text))
+
+    # Planted-canary audit: same miners, fresh synthetic variants with
+    # known ground truth. This is the measured leak rate on the receipt;
+    # it does not claim the buyer document itself had ground truth.
+    audit_tasks = {m["id"]: generate_task(seed, variant_id=m["id"],
+                                          doc_type=doc_type)
+                   for m in BUYER_MINERS}
+    audit_responses = [miners[i](audit_tasks[m["id"]].miner_view())
+                       for i, m in enumerate(BUYER_MINERS)]
+    breakdowns, weights = adjudicate_round(audit_tasks, audit_responses)
+    by_id = {bd.miner_id: bd for bd in breakdowns}
+    miner_rows = []
+    for meta, resp in zip(BUYER_MINERS, audit_responses):
+        bd = by_id[meta["id"]]
+        miner_rows.append({
+            **meta,
+            "spans_on_buyer_doc": len(
+                responses[BUYER_MINERS.index(meta)].spans),
+            "audit_score": round(bd.score, 6),
+            "audit_weighted_recall": round(bd.weighted_recall, 6),
+            "audit_leak_rate": round(1.0 - bd.weighted_recall, 6),
+            "audit_utility_preserved": round(1.0 - bd.utility_loss, 6),
+            "weight": round(weights[meta["id"]], 6),
+            "flags": list(bd.flags),
+        })
+    pages = max(1, math.ceil(len(text) / CHARS_PER_PAGE))
+    price = TIERS[tier]["price_per_page_usd"]
+    receipt = {
+        "receipt_version": 1,
+        "product": "RedactProof audit receipt",
+        "issued_at_utc": datetime.now(timezone.utc).isoformat(
+            timespec="seconds"),
+        "netuid": NETUID,
+        "network": "Bittensor testnet (identities); local demo execution",
+        "execution": "miner code run in the local demo process; "
+                     "no chain query, no payment taken",
+        "document": {
+            "source": source,
+            "synthetic_sample": source == "synthetic-sample",
+            "doc_type": doc_type,
+            "chars": len(text),
+            "sha256": hashlib.sha256(text.encode()).hexdigest(),
+            "stored": False,
+        },
+        "tier": {"id": tier, **TIERS[tier]},
+        "metering": {"mock": True, "pages": pages,
+                     "chars_per_page": CHARS_PER_PAGE,
+                     "amount_usd": round(pages * price, 2),
+                     "note": "Mock metering for demo — no charge."},
+        "consensus": {
+            "method": "union of dual-miner spans; disagreements flagged, "
+                      "never silently dropped",
+            "spans_redacted": len(merged),
+            "agreed_spans": agreed,
+            "disagreements": disagreements,
+            "utility_preserved_buyer_doc": round(preserved, 6),
+        },
+        "canary_audit": {
+            "synthetic": True, "seed": seed, "doc_type": doc_type,
+            "note": "Measured on planted-canary synthetic variants with "
+                    "known ground truth; the buyer document itself has "
+                    "no ground truth in this demo.",
+            "miners": miner_rows,
+        },
+        "ner_model_available": ner_available(),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
+        "labels": ["synthetic audit documents", "mock metering",
+                   "local demo execution", "no real PII requested"],
+    }
+    return {
+        "synthetic_sample": source == "synthetic-sample",
+        "mock_metering": True, "netuid": NETUID, "tier": tier,
+        "redacted_text": redacted, "segments": segments,
+        "disagreements": disagreements,
+        "spans_redacted": len(merged), "agreed_spans": agreed,
+        "utility_preserved": round(preserved, 6),
+        "miners": miner_rows, "receipt": receipt,
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype):
         data = body if isinstance(body, bytes) else body.encode()
@@ -154,12 +343,41 @@ class Handler(BaseHTTPRequestHandler):
                 seed = int(q.get("seed", ["7"])[0])
                 self._send(200, json.dumps(run_simulation(rounds, seed)),
                            "application/json")
+            elif url.path == "/api/buyer/sample":
+                seed = int(q.get("seed", ["11"])[0])
+                doc_type = q.get("doc_type", ["hospital_discharge"])[0]
+                if doc_type not in DOC_TYPES:
+                    raise ValueError(f"doc_type must be one of {DOC_TYPES}")
+                self._send(200, json.dumps(buyer_sample(seed, doc_type)),
+                           "application/json")
             elif url.path == "/health":
                 self._send(200, json.dumps({"ok": True}), "application/json")
             else:
                 self._send(404, json.dumps({"error": "not found"}), "application/json")
         except Exception as exc:  # surface, never fake a result
             self._send(500, json.dumps({"error": str(exc)}), "application/json")
+
+    def do_POST(self):  # noqa: N802
+        url = urlparse(self.path)
+        try:
+            if url.path != "/api/buyer":
+                self._send(404, json.dumps({"error": "not found"}),
+                           "application/json")
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 200_000:
+                raise ValueError("invalid request body size")
+            payload = json.loads(self.rfile.read(length))
+            result = run_buyer(
+                str(payload.get("text", "")),
+                tier=str(payload.get("tier", "assured")),
+                doc_type=str(payload.get("doc_type", "hospital_discharge")),
+                seed=int(payload.get("seed", 11)),
+                source=str(payload.get("source", "pasted")))
+            self._send(200, json.dumps(result), "application/json")
+        except Exception as exc:  # surface, never fake a result
+            self._send(400, json.dumps({"error": str(exc)}),
+                       "application/json")
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
