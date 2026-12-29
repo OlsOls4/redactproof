@@ -62,6 +62,8 @@ class DocumentTask:
     hard_negatives: tuple[Span, ...] = ()
     variant_id: str = ""
     tier: str = ""  # difficulty league: structured|narrative|assured
+    family: str = ""  # held-out generator family (validator-side only;
+    # never in miner_view — miners must not learn the rotation)
     synthetic: bool = True
 
     def miner_view(self) -> "TaskView":

@@ -1,0 +1,12 @@
+# Railway config-as-code for the RedactProof miners service.
+# One service: proxy + 3 miners (honest / NER / redact-all adversary).
+# See deploy/railway/README.md for settings, secrets and cost caps.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deploy/railway/Dockerfile"
+
+[deploy]
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

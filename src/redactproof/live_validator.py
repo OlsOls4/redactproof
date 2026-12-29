@@ -121,24 +121,55 @@ def _signature_verifier(miners: list[dict], wallet):
     return verify
 
 
+def _rotation_from_env():
+    """Held-out family rotation when the validator operator sets a
+    private seed (``REDACTPROOF_ROTATION_SEED``, secret store / env,
+    never the repo). Private families optionally from
+    ``REDACTPROOF_PRIVATE_FAMILIES``. Unset => public generator."""
+    seed = os.environ.get("REDACTPROOF_ROTATION_SEED", "")
+    if not seed:
+        return None
+    from .families import (HELDOUT_FAMILIES, FamilyRotation,
+                           load_private_families)
+    families = dict(HELDOUT_FAMILIES)
+    families.update(load_private_families())
+    return FamilyRotation(
+        private_seed=seed,
+        epoch_rounds=int(os.environ.get("REDACTPROOF_EPOCH_ROUNDS", "50")),
+        families=families)
+
+
 def run_live_round(seed: int, miners: list[dict], wallet=None,
                    league_book: LeagueBook | None = None,
                    commit_window: float = 5.0,
                    reveal_window: float = 15.0,
-                   require_signed_commitments: bool = False) -> dict:
+                   require_signed_commitments: bool = False,
+                   rotation=None) -> dict:
     """miners: [{uid, miner_id, url, hotkey, fallback_url?, tier?}]
 
     ``league_book`` carries per-tier EMA reputation across rounds; the
     live loop keeps one book for the process. Without it, weights are
     the single-round tier-combined weights (labelled in the output).
+
+    ``rotation`` (families.FamilyRotation) switches task generation to
+    held-out rotated families; defaults to the env-configured rotation
+    (``REDACTPROOF_ROTATION_SEED``) or the public generator.
     """
+    if rotation is None:
+        rotation = _rotation_from_env()
     rotate_tier = TIER_NAMES[seed % len(TIER_NAMES)]
     tasks, tiers, keys = {}, {}, {}
     for m in miners:
         mid = m["miner_id"]
         tiers[mid] = m.get("tier") or rotate_tier
         keys[mid] = m.get("hotkey") or mid
-        tasks[mid] = generate_task(seed, variant_id=mid, tier=tiers[mid])
+        if rotation is not None:
+            from .families import generate_rotated_task
+            tasks[mid] = generate_rotated_task(
+                seed, mid, rotation, tier=tiers[mid])
+        else:
+            tasks[mid] = generate_task(seed, variant_id=mid,
+                                       tier=tiers[mid])
     coordinator = CommitRevealCoordinator(
         commit_window=commit_window, reveal_window=reveal_window,
         started_at=time.monotonic(),

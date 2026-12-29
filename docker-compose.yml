@@ -1,0 +1,27 @@
+# Optional miner kit: docker compose up miner
+# Live testnet: set WALLET_NAME/HOTKEY_SS58/TRUSTED_SENDER/REQUIRE_AUTH
+# and mount your wallet directory read-only (see docs/miner-onramp.md).
+# Check the registration burn first: btcli subnet burn-cost 816 --network test
+services:
+  miner:
+    build:
+      context: .
+      dockerfile: Dockerfile.miner
+      args:
+        INSTALL_NER: "${INSTALL_NER:-0}"
+    environment:
+      MINER_ID: "${MINER_ID:-miner-1}"
+      KIND: "${KIND:-honest}"
+      HOST: "0.0.0.0"
+      PORT: "8091"
+      WALLET_NAME: "${WALLET_NAME:-}"
+      WALLET_PATH: "${WALLET_PATH:-}"
+      WALLET_HOTKEY: "${WALLET_HOTKEY:-default}"
+      HOTKEY_SS58: "${HOTKEY_SS58:-}"
+      TRUSTED_SENDER: "${TRUSTED_SENDER:-}"
+      REQUIRE_AUTH: "${REQUIRE_AUTH:-0}"
+    ports:
+      - "${PORT:-8091}:8091"
+    restart: unless-stopped
+    # volumes:
+    #   - ~/.bittensor/wallets:/wallets:ro   # + WALLET_PATH=/wallets

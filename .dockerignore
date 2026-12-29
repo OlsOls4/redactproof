@@ -1,0 +1,7 @@
+.git
+.venv
+video
+ui/screenshot*.png
+.pytest_cache
+__pycache__
+*.pyc

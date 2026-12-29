@@ -106,10 +106,22 @@ three corpora are reported separately.
 | Held-out hand-written documents, 22 docs (`tests/test_handwritten.py`) | **0.958** mean (min 0.732) | **0.954** | Written independently of the generator; the honest generalisation number for UK-style documents |
 | External TAB corpus, first 50 dev ECHR cases (MIT, `scripts/evaluate_tab.py`) DIRECT+QUASI | **0.095** | **0.310** | TAB quasi-identifiers = every date/org/demographic in a court judgment — a different task from UK regulated-document PII; orgs/places/event dates are utility text in our buyer task and survive by design, capping this number |
 | TAB DIRECT-only | **0.054** (weighted recall 0.237, PERSON coverage 61%) | **0.168** (weighted recall **0.977**, PERSON 71/74, CODE 53/56) | The NER miner (spaCy PERSON + generic case-reference patterns + name propagation, MIT model, 12.8 MB, CPU-only) is what a small open model buys |
+| Held-out generator families, 200 docs/difficulty (`scripts/evaluate_families.py`) | **0.951 / 0.908 / 0.844** at difficulty 0/1/2 | **0.947 / 0.930 / 0.896** | Four document families absent from the public generator (school safeguarding, tenancy deposit, payroll, custody log), rotated on a private validator schedule (`families.py`); difficulty 2 = initial-only names, spaced IDs, informal notes. Keyword-only baseline: 0.534 / 0.534 / 0.413 |
+| External TAB corpus, full dev set 127 cases, DIRECT+QUASI / DIRECT-only | **0.092 / 0.050** | **0.308 / 0.136** (DIRECT weighted recall **0.977**, PERSON 229/237, CODE 147/150) | Whole TAB dev split, not a 50-case sample; same task-mismatch caveat as above |
+| External ai4privacy OpenPII, 200 English validation rows (CC-BY-4.0 card, `scripts/evaluate_openpii.py`) | **0.378** (weighted recall 0.342) | **0.423** (weighted recall 0.389) | Short synthetic sentences, any-date/any-city labels, non-UK ID formats — a generalisation probe, not the buyer task. EMAIL 22/22 both miners; NAME 170/302 regex, 196/302 NER. Keyword-only 0.065 |
 
 Latency: ~1.4 ms/doc regex, ~25 ms/doc NER on generator documents
-(~117 ms median on 4.5k-char TAB judgments). 52 tests pass
+(~117 ms median on 4.5k-char TAB judgments). 63 tests pass
 (`.venv/bin/python -m pytest -q`).
+
+**Generator arms race:** because the public generator is open source,
+the validator rotates held-out document families on a private-seed
+schedule (HMAC-derived per epoch, publishable seed commitment for
+audit) with difficulty escalation — high-reputation miners get harder
+documents sooner. Bundled families are open examples; production
+validators load private families from outside the repo
+(`REDACTPROOF_PRIVATE_FAMILIES`, seed via `REDACTPROOF_ROTATION_SEED`).
+Miners are never told which family a task came from.
 
 ## Adversarial proof (simulator, 20 rounds, seed 7)
 
@@ -204,14 +216,14 @@ curl -s localhost:8091/health
 PYTHONPATH=src python3 neurons/validator.py --seed 7
 ```
 
-Join NetUID 816 as a miner (testnet): register a hotkey on NetUID 816,
-run `neurons/miner.py --kind honest|ner|assured-specialist
---hotkey-ss58 <your hotkey> --require-auth
---trusted-sender <validator hotkey> --wallet-name <wallet>
---wallet-path <path> --wallet-hotkey <hotkey>` (signs commitments)
-behind a public
-https endpoint, publish it with `ServeAxon`, and beat the free
-keyword-only baseline — emissions pay only above it.
+Join NetUID 816 as a miner (testnet): one-command kit
+`./scripts/run_miner.sh` (or `docker compose up miner`); full on-ramp
+in [`docs/miner-onramp.md`](docs/miner-onramp.md) — wallet/faucet,
+**check the floating registration burn first**
+(`btcli subnet burn-cost 816 --network test`), signed commit protocol,
+`ServeAxon`, and honest expected emissions (testnet: no monetary
+value, no earnings promise). Beat the free keyword-only baseline —
+emissions pay only above it.
 
 Live validator: `neurons/validator.py --config config.json
 --loop-seconds 1500` (config schema in `live_validator.py`; wallet
