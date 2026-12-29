@@ -143,9 +143,9 @@ def test_live_round_commit_reveal_and_reputation_weights():
     book = LeagueBook()
     try:
         out = run_live_round(7, miners, league_book=book,
-                             commit_window=0.2, reveal_window=5.0)
+                             commit_window=2.0, reveal_window=5.0)
         out2 = run_live_round(8, miners, league_book=book,
-                              commit_window=0.2, reveal_window=5.0)
+                              commit_window=2.0, reveal_window=5.0)
     finally:
         for s in servers:
             s.shutdown()

@@ -83,15 +83,19 @@ baseline for free. Full mechanism detail below.
 | Miner UID 1 | honest regex/heuristic, hotkey `5CMSFrvzDBn7vVquPB3ZfPkc2C1qvbAssmPbS7hzHdzRunG3` |
 | Miner UID 2 | spaCy `en_core_web_sm` NER + regex, hotkey `5CrRaYFvGWqRgYhtb8UHJTVA6EpXFqcXXmWbxYh9q2fe3L6a` |
 | Miner UID 3 | redact-all, **labelled simulated adversary**, hotkey `5CJ77dxhBtCC9Ln9VjWqrPUc5zAMTqwBTv64AQLw8tLKhYr1` |
-| Miner axons | `ServeAxon` published for UID 1–3 (e.g. blocks 8766748 / 8766752 / 8766755 after tunnel rotation; axon is tunnel ingress `ip:443`, canonical endpoint is the https tunnel URL, re-served by supervisor on rotation) |
-| Miner queries | hotkey-signed `btauth/1` HTTP; `GET /health` public, `POST /redact` requires a trusted validator signature |
+| Miner endpoints | Stable Railway deployment (redaction HTTP API): `https://redactproof-api-production.up.railway.app/uid1` \| `/uid2` \| `/uid3` (`GET /health` public). Localhost.run tunnels to local miners are commit-phase fallback only |
+| Miner axons | `ServeAxon` published for UID 1–3 at Railway ingress `153.52.255.28:443` (UID 3 block 8767209, UID 2 block 8767214, UID 1 extrinsic `8767244-0006`; axon cannot express `/uidN` path prefixes, canonical endpoint is the https URL above; supervisor re-serves if ingress IP changes) |
+| Miner queries | Validator queries Railway miners over HTTPS commit–reveal; Railway miners run unsigned (`auth: false`, no hotkey material hosted), so commitments are hash-timing-enforced with identity by configured endpoint + UID registry. Tunnel fallback miners require hotkey-signed `btauth/1` and sign commitments |
 | Weights set | `SetWeights` extrinsic `8766716-0007`, commit–reveal enabled (tempo 360) |
 | Weights revealed | by block **8766781**: **UID 1 = 0.537, UID 2 = 0.463, UID 3 = 0** — honest miners split emissions, redact-all earns nothing |
 | Public signed round | seed 8162028 via public tunnel URLs: honest 1.0 / NER 1.0 / redact-all 0.0, weights 0.457 / 0.543 / 0 |
+| Railway round | 29 Dec 13:33 UTC via Railway endpoints: honest 1.0 / NER 1.0 / redact-all 0.0, EMA weights UID 1 = 0.596 / UID 2 = 0.404 / UID 3 = 0, commit latencies 1.6–1.7 s warm (cold first commit observed 39 s, so validator health-warms endpoints before the commit clock starts); `SetWeights` rate-limit-skipped that round (80/100 blocks), next loop round submits |
 
-A supervisor keeps relay + miners + tunnels + validator loop (25-min
-rounds) running with restart-on-exit and re-publishes axons when tunnel
-URLs rotate. Honest caveat: this is a single-operator testnet deployment
+A supervisor keeps relay + local fallback miners + tunnels + validator
+loop (25-min rounds) running with restart-on-exit, health-warms the
+Railway endpoints before each commit window, retries a dropped primary
+commit once, falls back to tunnel miners within the commit phase, and
+re-publishes axons if the Railway ingress IP changes. Honest caveat: this is a single-operator testnet deployment
 hours-to-days old, not a decentralised mainnet — see Limitations.
 
 ## Measured scores — per corpus, never blended
@@ -248,22 +252,22 @@ http://127.0.0.1:8095.
   with the buyer where possible, encryption/TEE patterns for consented
   workloads, dual-miner consensus + human review at the assured tier.
   This is a design direction, not a shipped production privacy system.
-- **Single operator, rotating tunnels.** One operator currently runs
-  the validator and all three miners; miner endpoints are zero-cost
-  rotating tunnels re-served by a supervisor (axon = tunnel ingress
-  `ip:443`, canonical URL rotates). Fragile by construction; stable
-  ingress and independent miners/validators are the next durability
-  step. No outside miner or validator yet — join instructions above.
+- **Single operator.** One operator currently runs the validator and
+  all three miners. Primary miner endpoints are now a stable Railway
+  deployment (unsigned, see receipts) with rotating-tunnel local miners
+  as fallback; the validator still runs from one VM/supervisor.
+  Independent miners/validators are the next durability step. No
+  outside miner or validator yet — join instructions above.
 - **Commit–reveal timing is enforced on the live HTTP path**
   (Mechanism §2); the offline validator/simulator drive the same
   coordinator on a simulated clock and label it simulated. Signed
   commitments need the miner running with a signing wallet and
-  validator config `require_signed_commitments: true`; until every
-  live miner is redeployed that way, unsigned commitments are accepted
-  and recorded as unsigned in the round receipt. EMA reputation state
-  is in-memory in the validator process — a restart resets ramps
-  (disadvantaging incumbents, never minting newcomer weight beyond
-  the ramp); persistence is future work.
+  validator config `require_signed_commitments: true`; the Railway
+  primary miners deliberately host no hotkey material, so live config
+  is `require_signed_commitments: false` — hash-commit timing is still
+  enforced and identity is by endpoint + UID registry, while tunnel
+  fallback miners sign. EMA reputation state is persisted to a state
+  file by the live validator wrapper across restarts.
 - **Generator saturation.** The generator is public, so miners can
   train on it. Mitigation path: held-out generator families rotated by
   the validator, difficulty escalation keyed to miner scores.

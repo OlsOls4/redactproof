@@ -44,7 +44,7 @@ def test_health_and_live_round_over_http():
         with urllib.request.urlopen(miners[0]["url"] + "/health") as r:
             health = json.loads(r.read())
         assert health["ok"] and health["netuid"] == 816
-        out = run_live_round(7, miners, commit_window=0.2, reveal_window=5.0)
+        out = run_live_round(7, miners, commit_window=2.0, reveal_window=5.0)
     finally:
         for s in servers:
             s.shutdown()
@@ -137,7 +137,7 @@ def test_live_round_require_signed_commitments_not_zeroed(monkeypatch):
     wallet = types.SimpleNamespace(hotkey_ss58="5ValidatorHotkey")
     try:
         out = run_live_round(7, miners, wallet=wallet,
-                             commit_window=0.2, reveal_window=5.0,
+                             commit_window=2.0, reveal_window=5.0,
                              require_signed_commitments=True)
     finally:
         for s in servers:

@@ -69,6 +69,36 @@ def _post(url: str, path: str, payload: dict, wallet=None,
     return out, (time.perf_counter() - start) * 1000.0
 
 
+def _warm_miners(miners: list[dict], timeout: float = 45.0) -> dict:
+    """GET /health on each primary endpoint before the commit clock
+    starts. Stable hosted endpoints (e.g. Railway) can cold-wake
+    slower than the commit window (observed 39s first commit vs
+    ~1.8s warm, 29 Dec 2026); warming first keeps wake latency out
+    of the timed commit phase. Failures are recorded, not fatal —
+    commit-phase fallback still applies."""
+    def one(m):
+        url = m["url"].rstrip("/") + "/health"
+        proxies = {k: os.environ[v] for k, v in
+                   (("https", "https_proxy"), ("http", "http_proxy"))
+                   if os.environ.get(v) and "127.0.0.1" not in url
+                   and "localhost" not in url}
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler(proxies))
+        start = time.perf_counter()
+        try:
+            with opener.open(url, timeout=timeout) as resp:
+                resp.read()
+            return m["miner_id"], {
+                "ok": True,
+                "latency_ms": round((time.perf_counter() - start) * 1000, 1)}
+        except Exception as exc:
+            return m["miner_id"], {"ok": False, "error": repr(exc)[:200],
+                                   "latency_ms": round(
+                                       (time.perf_counter() - start) * 1000, 1)}
+    with ThreadPoolExecutor(max_workers=max(1, len(miners))) as pool:
+        return dict(pool.map(one, miners))
+
+
 def query_miner(url: str, task_view: dict, wallet=None,
                 receiver_ss58: str = "", timeout: float = 20.0):
     """Legacy POST /redact; returns (MinerResponse, latency_ms)."""
@@ -170,6 +200,7 @@ def run_live_round(seed: int, miners: list[dict], wallet=None,
         else:
             tasks[mid] = generate_task(seed, variant_id=mid,
                                        tier=tiers[mid])
+    warmup = _warm_miners(miners)
     coordinator = CommitRevealCoordinator(
         commit_window=commit_window, reveal_window=reveal_window,
         started_at=time.monotonic(),
@@ -182,14 +213,24 @@ def run_live_round(seed: int, miners: list[dict], wallet=None,
     def commit_one(m: dict):
         mid = m["miner_id"]
         last_exc = None
-        for url in [m["url"]] + ([m["fallback_url"]]
-                                 if m.get("fallback_url") else []):
+        # Primary twice (egress proxies drop connections; commit is
+        # idempotent per task_id, latest salt wins), then fallback.
+        urls = [m["url"], m["url"]] + ([m["fallback_url"]]
+                                       if m.get("fallback_url") else [])
+        for i, url in enumerate(urls):
+            # Cap non-final attempts so a hung endpoint cannot eat
+            # the whole window before retry/fallback; warm hosted
+            # commits are ~2s, so 12s is generous. Attempts must
+            # land by the commit deadline to count.
+            budget = max(1.0, coordinator.commit_deadline
+                         - time.monotonic())
+            if i < len(urls) - 1:
+                budget = min(budget, 12.0)
             try:
                 payload, lat = _post(
                     url, "/commit", tasks[mid].miner_view().to_dict(),
                     wallet=wallet, receiver_ss58=m.get("hotkey", ""),
-                    timeout=max(1.0, coordinator.commit_deadline
-                                - time.monotonic() + reveal_window))
+                    timeout=budget)
                 return mid, url, payload, lat, time.monotonic(), None
             except Exception as exc:  # try fallback within commit phase
                 last_exc = exc
@@ -317,6 +358,7 @@ def run_live_round(seed: int, miners: list[dict], wallet=None,
         "commit_reveal": coordinator.summary(),
         "league_leaderboards": (league_book.leaderboards()
                                 if league_book is not None else None),
+        "warmup": warmup,
         "errors": errors,
         "breakdowns": [bd.to_dict() for bd in breakdowns],
     }
